@@ -1,0 +1,199 @@
+---
+title: "Structural Model & Hypothesis Testing with Case 31"
+author: "Willy Su"
+date: today
+format:
+  html:
+    toc: true
+    number-sections: true
+    embed-resources: true
+execute:
+  echo: true
+  message: false
+---
+
+# Purpose and Case Context
+
+This report examines associations between employee proficiencies, operational effectiveness, and overall managerial and operational efficiency at the Employees Federal Credit Union.
+
+# Learning Notes: Structural Equation Modeling
+
+SEM combines a measurement model with regression paths among latent and observed variables. Standardized coefficients describe associations, while fit indices assess how well the model represents the data. An indirect effect is the product of two linked paths.
+
+# Case 31 Hypotheses and Model Rationale
+
+| Hypothesis/research question | Predictor | Outcome | Variable type | Expected relationship | Planned test |
+|---|---|---|---|---|---|
+| R3/R6 extension | Employee proficiencies | Operational effectiveness | Latent to latent | Positive | Structural path |
+| H5a–H5d rationale | Operational effectiveness | Q37r | Latent to observed | Positive | Structural path |
+| R3 extension | Employee proficiencies | Q37r | Latent to observed | Positive | Structural path |
+| R4 | Q38 | Operational effectiveness and Q37r | Observed to latent/observed | Non-directional | Structural paths |
+| H1/H2 related control | Q27 | Operational effectiveness and Q37r | Observed to latent/observed | Non-directional | Structural paths |
+
+Helpful and professional employees may be associated with better operational evaluations and overall ratings. H5 provides the item-level rationale for linking operations to overall efficiency; this integrated model does not test H5a–H5d separately. Residence is included because R4 examines location-related differences. Loan status is a control because borrowers may have different service experiences, consistent with the context of H1/H2; these paths do not directly test H1 or the H2 interaction.
+
+# Constructs, Indicators, and Variable Roles
+
+| Construct | Indicators | Role |
+|---|---|---|
+| Employee proficiencies | Q3–Q6 | Latent predictor |
+| Operational effectiveness | Q9r, Q10–Q12, Q31–Q34 | Latent intermediate outcome |
+| Current loan status | Q27 | Observed control |
+| Headquarters-area residence | Q38 | Observed grouping-related predictor |
+| Overall managerial and operational efficiency | Q37r | Observed outcome |
+
+# Data Preparation
+
+```{r}
+library(haven)
+library(lavaan)
+library(knitr)
+file <- "Case 31 Data_efcu_4.sav"
+if (!file.exists(file)) file <- "Case 31 Data_efcu_4(1).sav"
+efcu <- read_sav(file)
+names(efcu) <- tolower(names(efcu))
+names(efcu)
+items <- c("q3", "q4", "q5", "q6", "q9_r", "q10", "q11", "q12", "q31", "q32", "q33", "q34")
+vars <- c(items, "q27", "q38", "q37_r")
+lapply(efcu[vars], function(x) attr(x, "labels"))
+table(efcu$q9, efcu$q9_r, useNA = "ifany")
+table(efcu$q37, efcu$q37_r, useNA = "ifany")
+dat <- as.data.frame(lapply(efcu[vars], as.numeric))
+scales <- c(rep(5,5),4,2,2,rep(5,4),2,2,5)
+lapply(dat, table, useNA = "ifany")
+for(i in seq_along(vars)) dat[[i]][!dat[[i]] %in% seq_len(scales[i])] <- NA
+# 1 = yes/headquarters area; 0 = no/elsewhere
+dat$loan_status <- ifelse(dat$q27 == 1, 1, 0)
+dat$residence <- ifelse(dat$q38 == 1, 1, 0)
+colSums(is.na(dat))
+```
+
+Existing reverse-coded variables are retained. Q10–Q12 retain their original coding, consistent with M13. Q9r measures frequency rather than satisfaction. Values outside documented scales are treated as missing. Q27 and Q38 are converted to binary controls with original category 2 as reference.
+
+# Proposed Structural Model
+
+```{mermaid}
+flowchart LR
+ E([Employee Proficiencies]) -->|a| O([Operational Effectiveness])
+ O -->|b| Y[Q37r: Overall efficiency]
+ E -->|c prime| Y
+ E --> I[Q3–Q6]
+ O --> J[Q9r–Q12, Q31–Q34]
+ L[Q27: Loan status] --> O
+ L --> Y
+ R[Q38: Residence] --> O
+ R --> Y
+```
+
+The indirect association follows Employee Proficiencies → Operational Effectiveness → Q37r. Q31–Q34 are indicators only, not separate predictors in this model.
+
+# R/lavaan Analysis
+
+M13 showed poor measurement fit and weak convergent validity for operational effectiveness. The full instructor-specified model is retained as a diagnostic analysis rather than a validated confirmatory model. No indicators are removed solely to improve fit. WLSMV and listwise deletion follow M13; Q37r is also treated as ordered.
+
+```{r}
+sem_model <- '
+ Employee_Proficiencies =~ q3 + q4 + q5 + q6
+ Operational_Effectiveness =~ q9_r + q10 + q11 + q12 + q31 + q32 + q33 + q34
+ Operational_Effectiveness ~ a*Employee_Proficiencies + loan_status + residence
+ q37_r ~ b*Operational_Effectiveness + cprime*Employee_Proficiencies + loan_status + residence
+ indirect := a*b
+ total := cprime + a*b
+'
+dat <- dat[complete.cases(dat), ]
+
+for (v in c(items, "q37_r")) {
+  dat[[v]] <- ordered(dat[[v]])
+}
+
+dat <- droplevels(dat)
+
+fit <- sem(sem_model, data = dat, ordered = c(items, "q37_r"),
+           estimator = "WLSMV", std.lv = TRUE, missing = "listwise")
+lavInspect(fit, "converged")
+lavInspect(fit, "post.check")
+lavInspect(fit, "nobs")
+```
+
+# Results
+
+## Measurement-model review
+
+M13 reported CFI = .806, TLI = .758, RMSEA = .184 and SRMR = .184. Employee proficiencies had CR = .916 and AVE = .734; operational effectiveness had CR = .693 and AVE = .286. The factor correlation was .630, exceeding the square root of operational effectiveness AVE (.535). These findings indicate poor fit and limited convergent and discriminant validity. The structural findings must therefore be considered preliminary.
+
+```{r}
+ss <- standardizedSolution(fit)
+kable(subset(ss, op == "=~", select = c(lhs,rhs,est.std,pvalue)), digits = 3)
+kable(lavInspect(fit, "cor.lv"), digits = 3)
+```
+
+## Structural-model fit
+
+```{r}
+fm <- fitMeasures(fit, c("chisq.scaled", "df.scaled", "pvalue.scaled", "cfi.scaled", "tli.scaled", "rmsea.scaled", "srmr"))
+kable(data.frame(Measure = names(fm), Value = as.numeric(fm)), digits = 3)
+```
+
+Using common screening guidelines (CFI/TLI ≥ .90, RMSEA/SRMR ≤ .08), the structural model `r if(isTRUE(all(fm[c('cfi.scaled','tli.scaled')] >= .90) && all(fm[c('rmsea.scaled','srmr')] <= .08))) 'meets these screening guidelines' else 'does not meet all screening guidelines'`. Fit alone does not resolve the measurement concerns.
+
+## Hypothesis testing
+
+```{r}
+p <- subset(ss, op == "~")
+p$Hypothesis <- ifelse(p$rhs == "residence", "R4", ifelse(p$rhs == "loan_status", "H1/H2 related control", ifelse(p$rhs == "Operational_Effectiveness", "H5 rationale", ifelse(p$lhs == "q37_r", "R3 extension", "R3/R6 extension"))))
+p$Expected <- ifelse(p$rhs %in% c("residence", "loan_status"), "Non-directional", "Positive")
+p$Decision <- ifelse(is.na(p$pvalue), "Unavailable", ifelse(p$pvalue < .05 & (p$Expected == "Non-directional" | p$est.std > 0), "Supported (preliminary)", "Not supported"))
+p$Interpretation <- ifelse(is.na(p$pvalue), "Unavailable", ifelse(p$pvalue >= .05, "Inconclusive association", ifelse(p$est.std > 0, "Positive association", "Negative association")))
+kable(p[,c("Hypothesis","rhs","lhs","Expected","est.std","se","ci.lower","ci.upper","pvalue","Decision","Interpretation")], digits = 3)
+```
+
+The table reports standardized coefficients, standard errors and 95% confidence intervals. Non-significant findings do not establish the absence of a relationship. Support refers only to the specified integrated paths, not the original item-level hypotheses.
+
+## Direct, indirect, and total effects
+
+```{r}
+pe <- parameterEstimates(fit, standardized = TRUE, ci = TRUE)
+effects <- subset(pe, label %in% c("cprime", "indirect", "total"))
+kable(effects[,c("label","est","se","ci.lower","ci.upper","pvalue","std.all")], digits = 3)
+ind <- subset(effects, label == "indirect")
+```
+
+The indirect effect represents the association between employee proficiencies and overall efficiency through operational effectiveness. Its confidence interval `r if(isTRUE(ind$ci.lower > 0 || ind$ci.upper < 0)) 'excludes zero' else 'does not establish an effect different from zero'`. This is not evidence of temporal mediation.
+
+## Theory-based model review
+
+```{r}
+mi <- modificationIndices(fit, sort. = TRUE)
+kable(head(mi, 5), digits = 3)
+```
+
+Modification indices are diagnostic only. No alternative model is estimated because a defensible measurement revision requires substantive review of the item wording and scales.
+
+# Interpretation, Managerial Meaning, and Limitations
+
+```{r}
+main <- subset(p, !rhs %in% c("loan_status", "residence"))
+strong <- main[which.max(abs(main$est.std)), ]
+```
+
+The largest absolute standardized focal path is from `r strong$rhs` to `r strong$lhs` (coefficient = `r round(strong$est.std,3)`). Management may use the results to identify areas for further investigation, including employee training and service processes, rather than as evidence that an intervention will improve ratings. Loan status and residence provide context for differences in member evaluations. The small cross-sectional sample, mixed response scales and weak operational-effectiveness measurement limit the conclusions.
+
+# Conclusion
+
+```{r}
+kable(p[,c("Hypothesis","rhs","lhs","Decision")])
+```
+
+The integrated model provides preliminary evidence about employee proficiencies and operational effectiveness. Given the measurement concerns, the structural estimates should not be treated as definitive. Future research should refine the operational-effectiveness indicators, collect a larger sample and use longitudinal data to assess the proposed relationships.
+
+# References
+
+- Case 31: Employees Federal Credit Union. Course materials.
+- Case 31 Data Analysis Table: Assignment Keys. Course materials.
+- IBM 6500. M13 Measurement Model Assessment and M15 Structural Model and Hypothesis Testing. Course materials.
+- Rosseel, Y. (2012). lavaan: An R package for structural equation modeling. *Journal of Statistical Software, 48*(2), 1–36. <https://doi.org/10.18637/jss.v048.i02>
+
+# Appendix: Reproducibility and Publication Links
+
+- [GitHub Repository](https://github.com/WillySuu/M15-Structural-Model-and-Hypothesis-Testing-with-Case-31)
+- [GitHub Pages Report](https://willysuu.github.io/M15-Structural-Model-and-Hypothesis-Testing-with-Case-31/)
