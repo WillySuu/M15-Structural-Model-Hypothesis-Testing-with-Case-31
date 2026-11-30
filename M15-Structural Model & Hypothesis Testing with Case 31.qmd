@@ -195,5 +195,5 @@ The integrated model provides preliminary evidence about employee proficiencies 
 
 # Appendix: Reproducibility and Publication Links
 
-- [GitHub Repository](https://github.com/WillySuu/M15-Structural-Model-and-Hypothesis-Testing-with-Case-31)
-- [GitHub Pages Report](https://willysuu.github.io/M15-Structural-Model-and-Hypothesis-Testing-with-Case-31/)
+- [GitHub Repository](https://github.com/WillySuu/M15-Structural-Model-Hypothesis-Testing-with-Case-31)
+- [GitHub Pages Report](https://willysuu.github.io/M15-Structural-Model-Hypothesis-Testing-with-Case-31/)
